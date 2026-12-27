@@ -1,0 +1,56 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "backend",
+      "detail": "Rust API on http://localhost:8080",
+      "type": "shell",
+      "command": "cargo",
+      "args": ["run"],
+      "options": { "cwd": "${workspaceFolder}/backend" },
+      "isBackground": true,
+      "presentation": { "panel": "dedicated", "group": "dev" },
+      "problemMatcher": {
+        "owner": "backend",
+        "fileLocation": ["relative", "${workspaceFolder}/backend"],
+        "pattern": [
+          { "regexp": "^(warning|error)(?:\\[(\\w+)\\])?: (.*)$", "severity": 1, "code": 2, "message": 3 },
+          { "regexp": "^\\s*--> (.*):(\\d+):(\\d+)$", "file": 1, "line": 2, "column": 3 }
+        ],
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "^\\s*Compiling ",
+          "endsPattern": "listening on http://"
+        }
+      }
+    },
+    {
+      "label": "frontend",
+      "detail": "Vite dev server on http://localhost:5173 (run npm install first)",
+      "type": "shell",
+      "command": "npm",
+      "windows": { "command": "npm.cmd" },
+      "args": ["run", "dev"],
+      "options": { "cwd": "${workspaceFolder}/frontend" },
+      "isBackground": true,
+      "presentation": { "panel": "dedicated", "group": "dev" },
+      "problemMatcher": {
+        "owner": "frontend",
+        "pattern": { "regexp": "^(.*):(\\d+):(\\d+): ERROR: (.*)$", "file": 1, "line": 2, "column": 3, "message": 4 },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "^> vite",
+          "endsPattern": "ready in "
+        }
+      }
+    },
+    {
+      "label": "dev",
+      "detail": "Backend and frontend together",
+      "dependsOn": ["backend", "frontend"],
+      "dependsOrder": "parallel",
+      "problemMatcher": [],
+      "group": { "kind": "build", "isDefault": true }
+    }
+  ]
+}
