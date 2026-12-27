@@ -25,6 +25,9 @@ const objLoader = new OBJLoader();
 
 const METERS_PER_UNIT = 1000000;
 const EARTH_RADIUS = 6371000 / METERS_PER_UNIT;
+// GPS orbits reach about 27200 km from the Earth's centre; the rest is margin
+// for the satellite models and labels.
+const VIEW_RADIUS = 29;
 // The model is a cube 2 units wide. Not to scale, or it would be invisible.
 const SATELLITE_SCALE = 0.3;
 
@@ -202,6 +205,14 @@ function resizeView() {
   labelRenderer.setSize(width, height);
 }
 
+// Camera distance at which a sphere around the origin just fits the view, in
+// whichever direction is narrower.
+function distanceToFit(radius) {
+  const halfHeight = THREE.MathUtils.degToRad(camera.fov / 2);
+  const halfWidth = Math.atan(Math.tan(halfHeight) * camera.aspect);
+  return radius / Math.sin(Math.min(halfHeight, halfWidth));
+}
+
 function init() {
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x5199FF);
@@ -215,7 +226,6 @@ function init() {
     0.1,
     2000
   );
-  camera.position.set(0, 0, 45);
 
   renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(window.devicePixelRatio);
@@ -229,10 +239,11 @@ function init() {
   initEarth();
 
   const control = new OrbitControls(camera, renderer.domElement);
-  control.update();
 
   window.addEventListener('resize', resizeView);
   resizeView();
+  camera.position.set(0, 0, distanceToFit(VIEW_RADIUS));
+  control.update();
 
   document.getElementById('retry').addEventListener('click', load);
   fileSelect.addEventListener('change', load);
