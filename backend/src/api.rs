@@ -13,8 +13,8 @@ use serde_json::{json, Value};
 use tower_http::cors::{Any, CorsLayer};
 
 use crate::{
-    orbit::{snapshot, Position},
-    parser::{parse_rinex, ParseError},
+    orbit::{snapshot, tracks, Position},
+    parser::{parse_rinex, Ephemeris, ParseError},
 };
 
 /// File served by `GET /get_data`.
@@ -62,7 +62,8 @@ impl IntoResponse for ApiError {
     }
 }
 
-type Satellites = Json<BTreeMap<String, Position>>;
+/// One value per satellite, keyed by its id, such as `PRN01`.
+type BySatellite<T> = Json<BTreeMap<String, T>>;
 
 pub fn router(state: AppState) -> Router {
     // The frontend is served from another origin. The data is public and
@@ -78,19 +79,31 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/satellites", get(missing_file))
         .route("/api/v1/satellites/", get(missing_file))
         .route("/api/v1/satellites/:file", get(satellites_in_file))
+        .route("/api/v1/tracks", get(missing_file))
+        .route("/api/v1/tracks/", get(missing_file))
+        .route("/api/v1/tracks/:file", get(tracks_in_file))
         .layer(cors)
         .with_state(state)
 }
 
-async fn default_satellites(State(state): State<AppState>) -> Result<Satellites, ApiError> {
-    load_satellites(state, DEFAULT_FILE.to_string()).await
+async fn default_satellites(
+    State(state): State<AppState>,
+) -> Result<BySatellite<Position>, ApiError> {
+    compute(state, DEFAULT_FILE.to_string(), snapshot).await
 }
 
 async fn satellites_in_file(
     State(state): State<AppState>,
     Path(file): Path<String>,
-) -> Result<Satellites, ApiError> {
-    load_satellites(state, file).await
+) -> Result<BySatellite<Position>, ApiError> {
+    compute(state, file, snapshot).await
+}
+
+async fn tracks_in_file(
+    State(state): State<AppState>,
+    Path(file): Path<String>,
+) -> Result<BySatellite<Vec<Position>>, ApiError> {
+    compute(state, file, tracks).await
 }
 
 async fn files(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
@@ -108,7 +121,12 @@ async fn missing_file() -> ApiError {
     ApiError::MissingFile
 }
 
-async fn load_satellites(state: AppState, file: String) -> Result<Satellites, ApiError> {
+/// Read `file` and apply `calculate` to its ephemerides.
+async fn compute<T: Send + 'static>(
+    state: AppState,
+    file: String,
+    calculate: fn(&[Ephemeris]) -> BTreeMap<u32, T>,
+) -> Result<BySatellite<T>, ApiError> {
     tokio::task::spawn_blocking(move || {
         let bytes = read_listed_file(&state.rinex_dir, &file)
             .map_err(|e| {
@@ -122,9 +140,9 @@ async fn load_satellites(state: AppState, file: String) -> Result<Satellites, Ap
         // Header comments may use any encoding; the data itself is ASCII.
         let ephemerides = parse_rinex(&String::from_utf8_lossy(&bytes))
             .map_err(|source| ApiError::Parse { file, source })?;
-        let satellites = snapshot(&ephemerides)
+        let satellites = calculate(&ephemerides)
             .into_iter()
-            .map(|(prn, position)| (format!("PRN{prn:02}"), position))
+            .map(|(prn, value)| (format!("PRN{prn:02}"), value))
             .collect();
         Ok(Json(satellites))
     })

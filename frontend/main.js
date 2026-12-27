@@ -1,144 +1,50 @@
 // main.js
-// Three.js viewer for GPS satellite positions.
-//
-// Shows an Earth globe plus one labelled satellite GLB per entry returned by the
-// backend ({ "PRN01": [x, y, z], ... }). It depends on Three.js (npm), the loaders,
-// OrbitControls, and the fetch helper in api.js.
+// Loads satellite positions from the backend and shows them in one of two
+// views: a flat map (map2d.js) or a globe (globe.js).
 
-import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
-
-import { fetchFiles, fetchSatellitePositions, getApiBaseUrl } from './api.js';
-
-let renderer, labelRenderer, scene, camera;
-// Holds the Earth and the satellites. ECEF positions are fixed to the rotating
-// Earth, so everything has to turn together.
-let earthFrame;
-let t = 0;
-let satellites = [];
-
-const gltfLoader = new GLTFLoader();
-const objLoader = new OBJLoader();
-
-const METERS_PER_UNIT = 1000000;
-const EARTH_RADIUS = 6371000 / METERS_PER_UNIT;
-// GPS orbits reach about 27200 km from the Earth's centre; the rest is margin
-// for the satellite models and labels.
-const VIEW_RADIUS = 29;
-// The model is a cube 2 units wide. Not to scale, or it would be invisible.
-const SATELLITE_SCALE = 0.3;
-
-// Vite serves public/ at the site root and copies it into the build, so these
-// paths are relative to the document, not to this JS file.
-const SATELLITE_MODEL = './static/3d_models/satLite.glb';
-const EARTH_MAP = './static/textures/earth.jpg';
-
-// ECEF has the north pole on +Z, Three.js has up on +Y.
-function ecefToScene([x, y, z]) {
-  return new THREE.Vector3(x, z, -y).divideScalar(METERS_PER_UNIT);
-}
-
-// Loaded once; every satellite is a copy that shares its geometry.
-const satelliteModel = gltfLoader.loadAsync(SATELLITE_MODEL);
-
-class Satellite {
-  constructor(parent, name, position) {
-    this.parent = parent;
-    this.model = null;
-    this.removed = false;
-
-    const element = document.createElement('div');
-    element.className = 'satellite-label';
-    element.textContent = name;
-    this.label = new CSS2DObject(element);
-    this.label.position.copy(ecefToScene(position));
-    this.label.center.set(0.5, -0.5); // just below the satellite
-    parent.add(this.label);
-
-    satelliteModel.then((object) => {
-      if (this.removed) return;
-      this.model = object.scene.clone();
-      this.model.scale.setScalar(SATELLITE_SCALE);
-      this.model.rotateZ(1.5);
-      this.model.position.copy(ecefToScene(position));
-      parent.add(this.model);
-    });
-  }
-
-  remove() {
-    this.removed = true;
-    this.parent.remove(this.label);
-    if (this.model != null) this.parent.remove(this.model);
-  }
-}
-
-function initLights() {
-  const ambient = new THREE.AmbientLight(0xffffff, 0.7);
-  scene.add(ambient);
-
-  const directionalLight = new THREE.DirectionalLight(0xffffff);
-  directionalLight.position.set(0, 1, 1);
-  scene.add(directionalLight);
-}
-
-function addSatellite(name, pos) {
-  satellites.push(new Satellite(earthFrame, name, pos));
-}
-
-function animateEarthFrame() {
-  earthFrame.rotateY(0.003);
-}
-
-function animateSatellite() {
-  satellites.forEach((satellite) => {
-    if (satellite.model != null) {
-      satellite.model.rotateX(-0.01);
-    }
-  });
-}
-
-// Labels are HTML drawn over the canvas, so the Earth can't cover them.
-// Hide the ones whose satellite is behind it.
-const earthSphere = new THREE.Sphere(new THREE.Vector3(), EARTH_RADIUS);
-const ray = new THREE.Ray();
-const hit = new THREE.Vector3();
-const labelPosition = new THREE.Vector3();
-
-function updateLabelVisibility() {
-  satellites.forEach(({ label }) => {
-    label.getWorldPosition(labelPosition);
-    ray.origin.copy(camera.position);
-    ray.lookAt(labelPosition);
-    label.visible =
-      ray.intersectSphere(earthSphere, hit) === null ||
-      camera.position.distanceTo(hit) > camera.position.distanceTo(labelPosition);
-  });
-}
-
-function animate() {
-  t += 0.01;
-  animateEarthFrame();
-  animateSatellite();
-  requestAnimationFrame(animate);
-  renderer.render(scene, camera);
-  updateLabelVisibility();
-  labelRenderer.render(scene, camera);
-}
-
-function showError(details) {
-  document.getElementById('error-details').textContent = details;
-  document.getElementById('error').hidden = false;
-}
-
-function clearSatellites() {
-  satellites.forEach((satellite) => satellite.remove());
-  satellites = [];
-}
+import {
+  fetchFiles,
+  fetchSatellitePositions,
+  fetchSatelliteTracks,
+  getApiBaseUrl
+} from './api.js';
+import { hideGlobe, initGlobe, setGlobeSatellites, showGlobe } from './globe.js';
+import {
+  hideMap,
+  initMap,
+  setSatellites,
+  setShowAllTracks,
+  setTracks,
+  showMap
+} from './map2d.js';
 
 const fileSelect = document.getElementById('file');
+const errorPanel = document.getElementById('error');
+const viewButtons = document.querySelectorAll('#view button');
+const allTracks = document.getElementById('all-tracks');
+
+let view = '2d';
+let globeReady = false;
+let positions = {}; // what both views show
+let shownFile = null; // the file `positions` came from; null while loading
+let tracksFile = null; // the file whose tracks are loaded or on their way
+
+function showError(title, err) {
+  console.error(err);
+  // fetch() reports an unreachable server as a TypeError.
+  const unreachable = err instanceof TypeError || err.name === 'TimeoutError';
+  document.getElementById('error-title').textContent = title;
+  document.getElementById('error-details').textContent = unreachable
+    ? `No response from ${getApiBaseUrl()}. Check that the backend is running.`
+    : err.message;
+  errorPanel.hidden = false;
+}
+
+function showPositions(newPositions) {
+  positions = newPositions;
+  setSatellites(positions);
+  if (globeReady) setGlobeSatellites(positions);
+}
 
 async function loadFileList() {
   const { default: defaultFile, files } = await fetchFiles();
@@ -157,99 +63,93 @@ async function load() {
   // Answers can arrive out of order. Only the latest request may draw.
   latestLoad += 1;
   const thisLoad = latestLoad;
-  document.getElementById('error').hidden = true;
+  shownFile = null;
+  tracksFile = null;
+  errorPanel.hidden = true;
 
   try {
     if (fileSelect.options.length === 0) await loadFileList();
-    const positions = await fetchSatellitePositions(fileSelect.value);
+    const file = fileSelect.value;
+    const newPositions = await fetchSatellitePositions(file);
     if (thisLoad !== latestLoad) return;
-
-    clearSatellites();
-    Object.entries(positions).forEach(([name, position]) => addSatellite(name, position));
+    showPositions(newPositions);
+    shownFile = file;
   } catch (err) {
     if (thisLoad !== latestLoad) return;
-    console.error(err);
     // Don't leave another file's satellites on screen.
-    clearSatellites();
-    // fetch() reports an unreachable server as a TypeError.
-    const unreachable = err instanceof TypeError || err.name === 'TimeoutError';
-    showError(
-      unreachable
-        ? `No response from ${getApiBaseUrl()}. Check that the backend is running.`
-        : err.message
-    );
+    showPositions({});
+    showError("Couldn't load satellite positions", err);
+    return;
+  }
+  loadTracks();
+}
+
+// Only the map shows tracks, so they wait until it is on screen.
+async function loadTracks() {
+  if (view !== '2d' || shownFile === null || tracksFile === shownFile) return;
+  const thisLoad = latestLoad;
+  tracksFile = shownFile;
+  errorPanel.hidden = true;
+
+  try {
+    const tracks = await fetchSatelliteTracks(shownFile);
+    if (thisLoad === latestLoad) setTracks(tracks);
+  } catch (err) {
+    if (thisLoad !== latestLoad) return;
+    tracksFile = null; // try again when asked, or when the map is next shown
+    if (view === '2d') showError("Couldn't load satellite tracks", err);
   }
 }
 
-function initEarth() {
-  const map = new THREE.TextureLoader().load(EARTH_MAP);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  // SphereGeometry puts the middle of the map (0°N 0°E) on +X and 90°E on -Z,
-  // which is where ecefToScene() puts them too.
-  earthFrame.add(
-    new THREE.Mesh(
-      new THREE.SphereGeometry(EARTH_RADIUS, 64, 32),
-      new THREE.MeshLambertMaterial({ map })
-    )
-  );
+function setView(newView) {
+  if (newView === view) return;
+  // The new view goes first: if it can't start (no WebGL), the old one stays.
+  if (newView === '3d') {
+    if (!globeReady) {
+      try {
+        initGlobe();
+      } catch (err) {
+        showError("Couldn't start the 3D view", err);
+        return;
+      }
+      globeReady = true;
+      setGlobeSatellites(positions);
+    }
+    showGlobe();
+    hideMap();
+    // Missing tracks don't matter here.
+    if (shownFile !== null) errorPanel.hidden = true;
+  } else {
+    showMap();
+    hideGlobe();
+  }
+
+  view = newView;
+  viewButtons.forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.view === view));
+  });
+  document.getElementById('all-tracks-option').hidden = view !== '2d';
+  document.getElementById('credit').hidden = view !== '3d';
+  loadTracks();
 }
 
-function resizeView() {
-  // Not window.innerWidth: on phones that includes a canvas that is still too
-  // wide, so the view would never shrink when the phone is turned.
-  const { clientWidth: width, clientHeight: height } = document.documentElement;
-  camera.aspect = width / height;
-  camera.updateProjectionMatrix();
-  renderer.setSize(width, height);
-  labelRenderer.setSize(width, height);
-}
+initMap();
 
-// Camera distance at which a sphere around the origin just fits the view, in
-// whichever direction is narrower.
-function distanceToFit(radius) {
-  const halfHeight = THREE.MathUtils.degToRad(camera.fov / 2);
-  const halfWidth = Math.atan(Math.tan(halfHeight) * camera.aspect);
-  return radius / Math.sin(Math.min(halfHeight, halfWidth));
-}
+document.getElementById('retry').addEventListener('click', () => {
+  // With the satellites on screen, only something else can have failed.
+  if (shownFile === null) {
+    load();
+  } else {
+    errorPanel.hidden = true;
+    loadTracks();
+  }
+});
+fileSelect.addEventListener('change', load);
+viewButtons.forEach((button) => {
+  button.addEventListener('click', () => setView(button.dataset.view));
+});
+// Browsers can restore the checkbox after a reload.
+setShowAllTracks(allTracks.checked);
+allTracks.addEventListener('change', () => setShowAllTracks(allTracks.checked));
 
-function init() {
-  scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x5199FF);
-
-  earthFrame = new THREE.Group();
-  scene.add(earthFrame);
-
-  camera = new THREE.PerspectiveCamera(
-    50,
-    1, // set by resizeView()
-    0.1,
-    2000
-  );
-
-  renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(window.devicePixelRatio);
-  document.body.appendChild(renderer.domElement);
-
-  labelRenderer = new CSS2DRenderer();
-  labelRenderer.domElement.className = 'labels';
-  document.body.appendChild(labelRenderer.domElement);
-
-  initLights();
-  initEarth();
-
-  const control = new OrbitControls(camera, renderer.domElement);
-
-  window.addEventListener('resize', resizeView);
-  resizeView();
-  camera.position.set(0, 0, distanceToFit(VIEW_RADIUS));
-  control.update();
-
-  document.getElementById('retry').addEventListener('click', load);
-  fileSelect.addEventListener('change', load);
-
-  animate();
-  load();
-}
-
-init();
+load();

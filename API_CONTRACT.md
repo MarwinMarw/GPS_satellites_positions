@@ -6,7 +6,7 @@ and the frontend can be developed independently.
 ## `GET /get_data`
 
 Returns the current set of satellites with their positions in 3D space (meters).
-Serves the default file. The frontend itself uses the two routes below.
+Serves the default file. The frontend itself uses the versioned routes below.
 It iterates `Object.entries(positions)` and expects each entry to be
 `[satelliteId, position]` where `position` is a 3-element number array
 `[x, y, z]`.
@@ -43,6 +43,22 @@ that file.
 ```
 GET /api/v1/satellites/gmez0380.21n
 ```
+
+## `GET /api/v1/tracks/{file}`
+
+The path of each satellite over 12 hours, about one orbit, for the same `{file}`
+as above. Errors are the same too.
+
+```json
+{ "PRN01": [ [1234567.89, -4567890.12, 8901234.56], ... ], "PRN02": [ ... ] }
+```
+
+- **Keys**: the same satellites as in `GET /api/v1/satellites/{file}`.
+- **Values**: 145 positions, 5 minutes apart, oldest first, each `[x, y, z]` in
+  ECEF meters. The middle one (index 72) equals the satellite's position in
+  `GET /api/v1/satellites/{file}`; the others reach 6 hours back and ahead.
+- Each path is calculated from a single ephemeris, so it gets less accurate
+  towards its ends.
 
 ## `GET /api/v1/files`
 

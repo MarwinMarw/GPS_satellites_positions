@@ -8,20 +8,28 @@
   <link rel="stylesheet" href="./styles/main.css" />
 </head>
 <body>
-  <!-- The 3D scene canvas is injected here by main.js. -->
+  <!-- Filled by map2d.js and globe.js. Only one is shown at a time. -->
+  <div id="map"></div>
+  <div id="globe" hidden></div>
+
   <div id="picker">
     <label for="file">RINEX file</label>
     <select id="file" disabled></select>
+    <div id="view" role="group" aria-label="View">
+      <button type="button" data-view="2d" aria-pressed="true">2D</button>
+      <button type="button" data-view="3d" aria-pressed="false">3D</button>
+    </div>
+    <label id="all-tracks-option"><input id="all-tracks" type="checkbox" /> All tracks</label>
   </div>
 
   <div id="error" role="alert" hidden>
-    <strong>Couldn't load satellite positions</strong>
+    <strong id="error-title"></strong>
     <p id="error-details"></p>
     <button id="retry" type="button">Try again</button>
   </div>
 
-  <!-- Attribution required by the map's CC BY 4.0 licence. -->
-  <div id="credit">
+  <!-- Attribution required by the globe texture's CC BY 4.0 licence. -->
+  <div id="credit" hidden>
     Earth map from
     <a href="https://sketchfab.com/models/5ce4b1465c83432d9bb7e3c30232c02b">EARTH</a>
     by <a href="https://sketchfab.com/sa3d">Stéphane Agullo</a>,
