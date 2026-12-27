@@ -46,8 +46,9 @@ Pick a file from the list in the top-left corner of the page. It shows everythin
 in `possat3d/rinex_files/`, starting with `gmez0380.21n`.
 
 You can add your own files to that folder, then reload the page. They
-must be GPS navigation files in RINEX 2 format; RINEX 3 and other satellite
-systems such as GLONASS aren't supported.
+must be unpacked navigation files in RINEX 2 or RINEX 3 format. Only GPS
+satellites are shown: other systems in a RINEX 3 file, such as GLONASS, are
+skipped.
 
 ## What the picture shows
 

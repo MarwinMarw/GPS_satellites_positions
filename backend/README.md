@@ -1,6 +1,7 @@
 # GPS satellites backend
 
-Reads RINEX 2.x GPS navigation files and serves satellite positions as JSON.
+Reads GPS records from RINEX 2.x and 3.x navigation files and serves satellite
+positions as JSON.
 Routes and payloads are specified in [`API_CONTRACT.md`](../API_CONTRACT.md).
 There is also a `GET /health` probe.
 

@@ -63,6 +63,51 @@ async fn positions_match_the_reference_for_every_sample_file() {
     }
 }
 
+/// Rewrite a RINEX 2 GPS navigation file in the RINEX 3 layout.
+fn to_rinex_3(text: &str) -> String {
+    let (_, body) = text.split_once("END OF HEADER").unwrap();
+    let mut out = format!(
+        "{:<20}{:<20}{:<20}RINEX VERSION / TYPE\n{:60}END OF HEADER\n",
+        "     3.04", "N: GNSS NAV DATA", "G: GPS", ""
+    );
+    let lines = body.lines().skip(1).filter(|line| !line.trim().is_empty());
+    for (i, line) in lines.enumerate() {
+        if i % 8 == 0 {
+            let int = |start, end| line[start..end].trim().parse::<u32>().unwrap();
+            out += &format!(
+                "G{:02} {} {:02} {:02} {:02} {:02} 00{}\n",
+                int(0, 2),
+                2000 + int(2, 5),
+                int(5, 8),
+                int(8, 11),
+                int(11, 14),
+                int(14, 17),
+                &line[22..]
+            );
+        } else {
+            out += &format!(" {line}\n");
+        }
+    }
+    out
+}
+
+#[tokio::test]
+async fn rinex_3_gives_the_same_positions_as_rinex_2() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("rinex_3");
+    fs::create_dir_all(&dir).unwrap();
+    for file in reference().into_keys() {
+        let bytes = fs::read(sample_dir().join(&file)).unwrap();
+        let converted = to_rinex_3(&String::from_utf8_lossy(&bytes));
+        fs::write(dir.join(&file), converted).unwrap();
+
+        let uri = format!("/api/v1/satellites/{file}");
+        let (_, v2) = get(sample_dir(), &uri).await;
+        let (status, v3) = get(dir.clone(), &uri).await;
+        assert_eq!(status, StatusCode::OK, "{file}: {v3}");
+        assert_eq!(v2, v3, "{file}");
+    }
+}
+
 #[tokio::test]
 async fn get_data_serves_the_default_file() {
     let (status, body) = get(sample_dir(), "/get_data").await;
