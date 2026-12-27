@@ -9,8 +9,23 @@
 </head>
 <body>
   <!-- The 3D scene canvas is injected here by main.js. -->
-  <div id="info">
-    <!-- info panel kept for parity with the original Flask template -->
+  <div id="picker">
+    <label for="file">RINEX file</label>
+    <select id="file" disabled></select>
+  </div>
+
+  <div id="error" role="alert" hidden>
+    <strong>Couldn't load satellite positions</strong>
+    <p id="error-details"></p>
+    <button id="retry" type="button">Try again</button>
+  </div>
+
+  <!-- Attribution required by the map's CC BY 4.0 licence. -->
+  <div id="credit">
+    Earth map from
+    <a href="https://sketchfab.com/models/5ce4b1465c83432d9bb7e3c30232c02b">EARTH</a>
+    by <a href="https://sketchfab.com/sa3d">Stéphane Agullo</a>,
+    <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, resized
   </div>
 
   <script type="module" src="./main.js"></script>

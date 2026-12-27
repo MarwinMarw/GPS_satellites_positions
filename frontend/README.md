@@ -1,11 +1,11 @@
 # GPS Satellites — Decoupled Frontend
 
 A standalone Three.js frontend that renders GPS satellite positions in a 3D
-scene. It is **decoupled from the Flask app** and talks to the (Rust) backend
+scene. It talks to the [Rust backend](../backend/README.md)
 over HTTP via the shared [`API_CONTRACT.md`](../API_CONTRACT.md).
 
-The scene shows an Earth model plus one satellite per entry returned by the
-`/get_data` endpoint. The backend returns an object keyed by satellite id with
+The scene shows a textured Earth plus one satellite per entry in the selected
+RINEX file. The backend returns an object keyed by satellite id with
 an `[x, y, z]` ECEF position (meters):
 
 ```json
@@ -13,12 +13,11 @@ an `[x, y, z]` ECEF position (meters):
 ```
 
 Stack: vanilla JS + [Three.js](https://threejs.org/) + [jQuery (optional)](https://jquery.com/)
-bundled with [Vite](https://vitejs.dev/). No Flask, Jinja, or `url_for`
-anywhere in this project.
+bundled with [Vite](https://vitejs.dev/).
 
 ## Requirements
 
-- Node.js 18+ (only needed to build/run — see env var to point at the backend)
+- Node.js 18, 20 or 22+ (only needed to build/run — see env var to point at the backend)
 
 ## Setup
 
@@ -44,13 +43,12 @@ Emits static assets to `dist/`.
 
 ## Point at the backend
 
-Two environment variables configure the backend connection. They are read at
+One environment variable configures the backend connection. It is read at
 build time by Vite (`import.meta.env`).
 
 | Variable               | Default                     | Purpose                                   |
 | ---------------------- | --------------------------- | ----------------------------------------- |
 | `VITE_API_BASE_URL`    | `http://localhost:8080`     | Backend origin (the Rust backend port).   |
-| `VITE_API_ENDPOINT`    | `/get_data`                 | Endpoint returning the `{ id: [x,y,z] }` map. |
 
 ### Development
 
@@ -63,9 +61,8 @@ npm run dev
 ### Production build
 
 ```bash
-# Vite injects the values into the built bundle at build time
+# Vite injects the value into the built bundle at build time
 $env:VITE_API_BASE_URL = "https://api.example.com"
-$env:VITE_API_ENDPOINT = "/api/v1/satellites/gmez0380.21n"
 npm run build
 ```
 
@@ -76,20 +73,28 @@ npm run build
 
 ```
 frontend/
-├── index.html          # Mounts the #info panel; loads the built bundle
+├── index.html          # File picker, error panel, map credit; loads the built bundle
 ├── main.js             # Three.js scene: Earth, satellites, OrbitControls, render loop
-├── api.js              # fetch({ id: [x, y, z] }) from the backend
+├── api.js              # Fetches file names and positions from the backend
 ├── vite.config.js      # Vite build config
 ├── package.json        # Dependencies + build scripts
 ├── styles/
 │   └── main.css
-├── static/
-│   └── 3d_models/      # satLite.glb, earthLite.glb
+├── public/             # Copied as is into the build
+│   └── static/
+│       ├── 3d_models/  # satLite.glb
+│       └── textures/   # earth.jpg
 └── README.md
 ```
 
 ## API contract
 
-The backend must expose `GET /get_data` (configurable via `VITE_API_ENDPOINT`)
-and return the `{ id: [x, y, z] }` object documented in
+The frontend fills its file picker from `GET /api/v1/files` and loads the
+selected file from `GET /api/v1/satellites/{file}`. Both are documented in
 [`../API_CONTRACT.md`](../API_CONTRACT.md).
+
+## Credits
+
+The Earth map is from [EARTH](https://sketchfab.com/models/5ce4b1465c83432d9bb7e3c30232c02b)
+by [Stéphane Agullo](https://sketchfab.com/sa3d), licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It was flipped vertically and resized.
