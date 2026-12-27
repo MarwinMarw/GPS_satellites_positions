@@ -1,14 +1,15 @@
 # API Contract (shared contract between frontend and backend)
 
 This file defines the JSON payload shape the frontend expects, so the Rust backend
-and the (as-of-yet undefined) frontend can be developed independently.
+and the frontend can be developed independently.
 
 ## `GET /get_data`
 
 Returns the current set of satellites with their positions in 3D space (meters).
-The frontend (`rinex_get.js`) iterates `Object.entries(results)` and expects
-each entry to be `[satelliteId, position]` where `position` is a 3-element
-number array `[x, y, z]`.
+Serves the default file. The frontend itself uses the two routes below.
+It iterates `Object.entries(positions)` and expects each entry to be
+`[satelliteId, position]` where `position` is a 3-element number array
+`[x, y, z]`.
 
 ### Response: `200 OK`, `Content-Type: application/json`
 
@@ -35,13 +36,23 @@ number array `[x, y, z]`.
 
 ## `GET /api/v1/satellites/{file}`
 
-Rust-only extension (not used by the current frontend). The `{file}` segment is
-the RINEX navigation filename inside the configured RINEX directory. It returns
-the same shape as `GET /get_data` for a specific file, allowing the frontend to
-select which RINEX file to visualize instead of using a hardcoded one.
+The `{file}` segment is the URL-encoded name of a RINEX navigation file inside
+the configured RINEX directory. It returns the same shape as `GET /get_data` for
+that file.
 
 ```
 GET /api/v1/satellites/gmez0380.21n
+```
+
+## `GET /api/v1/files`
+
+Lists the files in the configured RINEX directory, sorted by name, for the
+frontend's file picker. Hidden files and folders are left out. A listed file may
+still fail to parse (`422`). `default` is the file that `/get_data` serves; it is
+not guaranteed to be in `files`.
+
+```json
+{ "default": "gmez0380.21n", "files": ["gmez0380.21n", "vndp0120.21n"] }
 ```
 
 ## Notes for implementation
@@ -49,5 +60,4 @@ GET /api/v1/satellites/gmez0380.21n
   existing frontend works unchanged.
 - The default RINEX directory is configurable via an environment variable
   (Rust: `RINEX_DIR`).
-- `c` = 2.99792458e8 m/s, `GM` = 3.986005e14 m³/s², `omegae_dot` = 7.2921151467e-5 rad/s
-  (ported constants from the old Python parser).
+- `c` = 2.99792458e8 m/s, `GM` = 3.986005e14 m³/s², `omegae_dot` = 7.2921151467e-5 rad/s.
