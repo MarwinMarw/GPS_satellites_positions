@@ -1,10 +1,11 @@
 # GPS Satellites — Decoupled Frontend
 
-A standalone Three.js frontend that renders GPS satellite positions in a 3D
-scene. It talks to the [Rust backend](../backend/README.md)
+A standalone frontend that shows GPS satellite positions on a flat map or in a
+3D scene. It talks to the [Rust backend](../backend/README.md)
 over HTTP via the shared [`API_CONTRACT.md`](../API_CONTRACT.md).
 
-The scene shows a textured Earth plus one satellite per entry in the selected
+The map (2D, shown first) marks the point on the ground below each satellite. The
+scene (3D) shows a textured Earth plus one satellite per entry in the selected
 RINEX file. The backend returns an object keyed by satellite id with
 an `[x, y, z]` ECEF position (meters):
 
@@ -12,7 +13,7 @@ an `[x, y, z]` ECEF position (meters):
 { "PRN01": [1234567.89, -4567890.12, 8901234.56], "PRN02": [5012345.67, 2345678.9, -6789012.34] }
 ```
 
-Stack: vanilla JS + [Three.js](https://threejs.org/) + [jQuery (optional)](https://jquery.com/)
+Stack: vanilla JS + [Leaflet](https://leafletjs.com/) + [Three.js](https://threejs.org/) + [jQuery (optional)](https://jquery.com/)
 bundled with [Vite](https://vitejs.dev/).
 
 ## Requirements
@@ -73,8 +74,11 @@ npm run build
 
 ```
 frontend/
-├── index.html          # File picker, error panel, map credit; loads the built bundle
-├── main.js             # Three.js scene: Earth, satellites, OrbitControls, render loop
+├── index.html          # File picker, view buttons, error panel; loads the built bundle
+├── main.js             # Loads the data and switches between the two views
+├── map2d.js            # Leaflet map: satellites, tracks, coordinate grid
+├── globe.js            # Three.js scene: Earth, satellites, OrbitControls, render loop
+├── geo.js              # ECEF to latitude/longitude, splitting tracks at 180°
 ├── api.js              # Fetches file names and positions from the backend
 ├── vite.config.js      # Vite build config
 ├── package.json        # Dependencies + build scripts
@@ -90,11 +94,22 @@ frontend/
 ## API contract
 
 The frontend fills its file picker from `GET /api/v1/files` and loads the
-selected file from `GET /api/v1/satellites/{file}`. Both are documented in
+selected file from `GET /api/v1/satellites/{file}`. The map also loads
+`GET /api/v1/tracks/{file}`. All are documented in
 [`../API_CONTRACT.md`](../API_CONTRACT.md).
+
+## Map tiles
+
+The flat map loads its background from OpenStreetMap's public tile server. That
+is fine for development and light use, but the server is
+[not meant for heavy traffic](https://operations.osmfoundation.org/policies/tiles/).
+For a busy site, change `TILES` and `ATTRIBUTION` in `map2d.js` to another provider.
 
 ## Credits
 
-The Earth map is from [EARTH](https://sketchfab.com/models/5ce4b1465c83432d9bb7e3c30232c02b)
+The flat map is © [OpenStreetMap](https://www.openstreetmap.org/copyright)
+contributors; the attribution on the map is required.
+
+The globe's Earth map is from [EARTH](https://sketchfab.com/models/5ce4b1465c83432d9bb7e3c30232c02b)
 by [Stéphane Agullo](https://sketchfab.com/sa3d), licensed under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It was flipped vertically and resized.

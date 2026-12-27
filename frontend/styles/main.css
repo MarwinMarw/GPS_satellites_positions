@@ -10,8 +10,11 @@ body {
     left: 16px;
     z-index: 100;
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     align-items: center;
+    box-sizing: border-box;
+    max-width: calc(100% - 32px);
     padding: 8px 12px;
     border-radius: 8px;
     background-color: #ffffff;
@@ -23,6 +26,97 @@ body {
     min-width: 160px;
     padding: 4px;
     font: inherit;
+}
+
+#view {
+    display: flex;
+}
+
+#view button {
+    padding: 4px 12px;
+    border: 1px solid #1f2933;
+    background-color: #ffffff;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+#view button:first-child {
+    border-radius: 4px 0 0 4px;
+}
+
+#view button:last-child {
+    border-left: none;
+    border-radius: 0 4px 4px 0;
+}
+
+#view button[aria-pressed="true"] {
+    background-color: #1f2933;
+    color: #ffffff;
+}
+
+/* isolation keeps Leaflet's large z-indexes below the panels. */
+#map {
+    position: absolute;
+    inset: 0;
+    isolation: isolate;
+    background-color: #aad3df; /* the sea on OpenStreetMap */
+}
+
+#map .satellite-dot {
+    box-sizing: border-box;
+    border: 2px solid #ffffff;
+    border-radius: 50%;
+    background-color: #7a1fa2;
+    box-shadow: 0 0 3px rgba(0, 0, 0, 0.6);
+}
+
+#map .satellite-dot.selected {
+    background-color: #c2185b;
+}
+
+#map .satellite-dot span {
+    position: absolute;
+    top: 11px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 0 3px;
+    border-radius: 3px;
+    background-color: rgba(0, 0, 0, 0.6);
+    color: #ffffff;
+    font: 11px/1.3 system-ui, sans-serif;
+}
+
+/* Hidden from view only: it is also the dot's accessible name. */
+#map.compact .satellite-dot span {
+    opacity: 0;
+    pointer-events: none;
+}
+
+#map .satellite-info {
+    color: #1f2933;
+    font: 13px/1.4 system-ui, sans-serif;
+}
+
+#map .grid-label {
+    color: #1f2933;
+    font: 11px/1.3 system-ui, sans-serif;
+    text-shadow: 0 0 3px #ffffff, 0 0 3px #ffffff;
+    white-space: nowrap;
+}
+
+#map .grid-label.latitude {
+    padding-left: 4px;
+}
+
+#map .grid-label.longitude {
+    margin-top: -16px !important; /* Leaflet sets margins inline */
+    padding-left: 3px;
+}
+
+/* Every other one is enough on a narrow map. */
+#map.compact .grid-label.minor {
+    display: none;
 }
 
 #error {
@@ -85,4 +179,11 @@ body {
 
 #credit a {
     color: inherit;
+}
+
+/* The picker takes two rows here. */
+@media (max-width: 560px) {
+    #error {
+        top: 116px;
+    }
 }

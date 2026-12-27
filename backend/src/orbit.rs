@@ -10,6 +10,12 @@ const GM: f64 = 3.986_005e14;
 /// Earth's rotation rate [rad/s].
 const OMEGA_E_DOT: f64 = 7.292_115_146_7e-5;
 
+/// Time between two points of a track [s].
+const TRACK_STEP: f64 = 300.0;
+/// Track points on each side of the snapshot. Together the two sides cover
+/// 12 hours, about one GPS orbit.
+const TRACK_STEPS_PER_SIDE: i32 = 72;
+
 /// ECEF position in meters.
 pub type Position = [f64; 3];
 
@@ -57,9 +63,9 @@ fn eccentric_anomaly(mean_anomaly: f64, e: f64) -> f64 {
     ecc_anomaly
 }
 
-/// Positions of all satellites at one shared instant: the latest reference
-/// time in `ephemerides`. Each satellite uses its own most recent ephemeris.
-pub fn snapshot(ephemerides: &[Ephemeris]) -> BTreeMap<u32, Position> {
+/// The most recent ephemeris of each satellite, and the instant to show them
+/// at: the latest reference time in `ephemerides`.
+fn latest_ephemerides(ephemerides: &[Ephemeris]) -> (BTreeMap<u32, &Ephemeris>, f64) {
     let mut latest: BTreeMap<u32, &Ephemeris> = BTreeMap::new();
     for eph in ephemerides {
         let current = latest.entry(eph.prn).or_insert(eph);
@@ -71,9 +77,34 @@ pub fn snapshot(ephemerides: &[Ephemeris]) -> BTreeMap<u32, Position> {
         .values()
         .map(|eph| eph.toe)
         .fold(f64::NEG_INFINITY, f64::max);
+    (latest, time)
+}
+
+/// Positions of all satellites at one shared instant: the latest reference
+/// time in `ephemerides`. Each satellite uses its own most recent ephemeris.
+pub fn snapshot(ephemerides: &[Ephemeris]) -> BTreeMap<u32, Position> {
+    let (latest, time) = latest_ephemerides(ephemerides);
     latest
         .into_iter()
         .map(|(prn, eph)| (prn, position_at(eph, time)))
+        .collect()
+}
+
+/// Path of each satellite around the instant of [`snapshot`], oldest point
+/// first. The middle point is the satellite's position in the snapshot.
+///
+/// The whole path comes from one ephemeris. Those are meant for a few hours, so
+/// the ends are approximate: fine for a map, not for navigation.
+pub fn tracks(ephemerides: &[Ephemeris]) -> BTreeMap<u32, Vec<Position>> {
+    let (latest, time) = latest_ephemerides(ephemerides);
+    latest
+        .into_iter()
+        .map(|(prn, eph)| {
+            let track = (-TRACK_STEPS_PER_SIDE..=TRACK_STEPS_PER_SIDE)
+                .map(|step| position_at(eph, time + f64::from(step) * TRACK_STEP))
+                .collect();
+            (prn, track)
+        })
         .collect()
 }
 

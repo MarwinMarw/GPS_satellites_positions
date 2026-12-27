@@ -43,3 +43,8 @@ export function fetchFiles() {
 export function fetchSatellitePositions(file) {
   return getJson(`/api/v1/satellites/${encodeURIComponent(file)}`);
 }
+
+// { "PRN01": [[x, y, z], ...], ... } in ECEF meters, oldest first
+export function fetchSatelliteTracks(file) {
+  return getJson(`/api/v1/tracks/${encodeURIComponent(file)}`);
+}

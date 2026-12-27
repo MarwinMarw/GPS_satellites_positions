@@ -63,6 +63,37 @@ async fn positions_match_the_reference_for_every_sample_file() {
     }
 }
 
+#[tokio::test]
+async fn tracks_pass_through_the_satellite_positions() {
+    for file in reference().into_keys() {
+        let (_, body) = get(sample_dir(), &format!("/api/v1/satellites/{file}")).await;
+        let positions: Positions = serde_json::from_value(body).unwrap();
+        let (status, body) = get(sample_dir(), &format!("/api/v1/tracks/{file}")).await;
+        assert_eq!(status, StatusCode::OK, "{file}");
+        let tracks: BTreeMap<String, Vec<[f64; 3]>> = serde_json::from_value(body).unwrap();
+
+        assert!(
+            tracks.keys().eq(positions.keys()),
+            "{file}: satellites differ"
+        );
+        for (id, track) in &tracks {
+            assert_eq!(track.len(), 145, "{file} {id}");
+            assert_eq!(track[72], positions[id], "{file} {id}");
+            for pair in track.windows(2) {
+                // GPS satellites move at 2 to 4 km/s relative to the ground.
+                let distance = (0..3)
+                    .map(|i| (pair[1][i] - pair[0][i]).powi(2))
+                    .sum::<f64>()
+                    .sqrt();
+                assert!(
+                    (500e3..1300e3).contains(&distance),
+                    "{file} {id}: {distance} m in 5 minutes"
+                );
+            }
+        }
+    }
+}
+
 /// Rewrite a RINEX 2 GPS navigation file in the RINEX 3 layout.
 fn to_rinex_3(text: &str) -> String {
     let (_, body) = text.split_once("END OF HEADER").unwrap();
@@ -154,7 +185,12 @@ async fn other_origins_may_read_responses() {
 
 #[tokio::test]
 async fn missing_parameter_is_400() {
-    for uri in ["/api/v1/satellites", "/api/v1/satellites/"] {
+    for uri in [
+        "/api/v1/satellites",
+        "/api/v1/satellites/",
+        "/api/v1/tracks",
+        "/api/v1/tracks/",
+    ] {
         let (status, body) = get(sample_dir(), uri).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(body, json!({ "error": "missing 'file' parameter" }));
@@ -163,9 +199,11 @@ async fn missing_parameter_is_400() {
 
 #[tokio::test]
 async fn unknown_file_is_404() {
-    let (status, body) = get(sample_dir(), "/api/v1/satellites/missing.22n").await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(body, json!({ "error": "file 'missing.22n' not found" }));
+    for route in ["satellites", "tracks"] {
+        let (status, body) = get(sample_dir(), &format!("/api/v1/{route}/missing.22n")).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body, json!({ "error": "file 'missing.22n' not found" }));
+    }
 }
 
 #[tokio::test]

@@ -1,17 +1,17 @@
 # GPS satellite positions
 
-Shows where the GPS satellites were, in 3D, around a globe you can rotate and
-zoom. Positions are calculated from RINEX navigation files, the standard format
-GPS receivers use to record the orbit data that satellites broadcast.
+Shows where the GPS satellites were: on a flat map, or in 3D around a globe you
+can rotate and zoom. Positions are calculated from RINEX navigation files, the
+standard format GPS receivers use to record the orbit data that satellites broadcast.
 
 ```
-RINEX file  ->  Rust backend  ->  JSON over HTTP  ->  Three.js frontend
+RINEX file  ->  Rust backend  ->  JSON over HTTP  ->  Leaflet / Three.js frontend
 ```
 
 - **[backend/](backend/README.md)** reads a RINEX file, calculates each
   satellite's position and serves the results.
-- **[frontend/](frontend/README.md)** draws the Earth and the labelled satellites
-  in the browser.
+- **[frontend/](frontend/README.md)** draws the map, the globe and the labelled
+  satellites in the browser.
 - **[API_CONTRACT.md](API_CONTRACT.md)** describes the API between them.
 - **[possat3d/rinex_files/](possat3d/rinex_files)** holds the sample data: six
   files from 2018 and 2021.
@@ -36,9 +36,11 @@ npm install
 npm run dev
 ```
 
-Then open <http://localhost:5173>. Drag to rotate and scroll to zoom. If the page
-can't load the satellites, check that the backend is running on port 8080, then
-press **Try again**.
+Then open <http://localhost:5173>. The page starts with the flat map; the **2D**
+and **3D** buttons switch between it and the globe. Drag to move the map or rotate
+the globe, and scroll to zoom. The map's background comes from OpenStreetMap, so
+it needs an internet connection. If the page can't load the satellites, check that
+the backend is running on port 8080, then press **Try again**.
 
 ## Use another file
 
@@ -54,9 +56,14 @@ skipped.
 
 - All satellites are shown at one moment: the latest reference time in the file.
   It is a snapshot, not live tracking.
-- The Earth and the orbits are to scale. The satellites are drawn far larger than
-  they are, so that you can see them.
-- The spin is only for show. The Earth and the satellites turn together, so each
+- On the flat map, each dot is the point on the ground directly below a satellite.
+  Point at a dot, or tap it, to see its latitude, longitude and altitude.
+- That also draws the satellite's path over the ground: a solid line for the 6
+  hours before the snapshot, a dashed line for the 6 hours after. **All tracks**
+  shows every path. Paths are approximate towards their ends.
+- On the globe, the Earth and the orbits are to scale. The satellites are drawn
+  far larger than they are, so that you can see them.
+- The globe's spin is only for show. The Earth and the satellites turn together, so each
   satellite stays above the right place on the map.
 - Labels such as `PRN05` are the satellites' GPS identification numbers.
 
@@ -72,5 +79,7 @@ a separate Python implementation. The frontend has no automated tests.
 
 ## Credits
 
-The Earth map is by Stéphane Agullo, licensed under CC BY 4.0. See the
+The flat map is © [OpenStreetMap](https://www.openstreetmap.org/copyright)
+contributors. The globe's Earth map is by Stéphane Agullo, licensed under CC BY
+4.0. See the
 [frontend README](frontend/README.md#credits) for details.
